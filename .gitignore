@@ -1,0 +1,11 @@
+/por
+/bin/
+/out/
+/tree/
+*.test
+*.out
+*.prof
+.idea/
+.vscode/
+.DS_Store
+.env
