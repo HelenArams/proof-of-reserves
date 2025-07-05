@@ -97,10 +97,10 @@ func (t *Tree) build(level []node) error {
 
 // Root is the public commitment the exchange publishes.
 type Root struct {
-	Hash      Hash
-	Assets    []string
-	Totals    []uint64
-	LeafCount int
+	Hash      Hash     `json:"root_hash"`
+	Assets    []string `json:"assets"`
+	Totals    Amounts  `json:"totals"`
+	LeafCount int      `json:"leaf_count"`
 }
 
 func (t *Tree) Root() Root {
