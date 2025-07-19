@@ -9,7 +9,7 @@ import (
 func TestProofsVerify(t *testing.T) {
 	for n := 1; n <= 9; n++ {
 		accs := accounts(n)
-		tr, err := Build(testAssets, accs)
+		tr, err := Build(testAssets, accs, Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -27,7 +27,7 @@ func TestProofsVerify(t *testing.T) {
 }
 
 func TestProofJSONRoundTrip(t *testing.T) {
-	tr, _ := Build(testAssets, accounts(4))
+	tr, _ := Build(testAssets, accounts(4), Options{})
 	p, _ := tr.Proof("c")
 	b, err := json.Marshal(p)
 	if err != nil {
@@ -43,7 +43,7 @@ func TestProofJSONRoundTrip(t *testing.T) {
 }
 
 func TestUnknownUser(t *testing.T) {
-	tr, _ := Build(testAssets, accounts(2))
+	tr, _ := Build(testAssets, accounts(2), Options{})
 	if _, err := tr.Proof("nobody"); !errors.Is(err, ErrUnknownUser) {
 		t.Fatalf("got %v", err)
 	}

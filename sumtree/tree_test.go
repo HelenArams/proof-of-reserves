@@ -18,7 +18,7 @@ func accounts(n int) []Account {
 
 func TestTotals(t *testing.T) {
 	for n := 1; n <= 9; n++ {
-		tr, err := Build(testAssets, accounts(n))
+		tr, err := Build(testAssets, accounts(n), Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -31,17 +31,78 @@ func TestTotals(t *testing.T) {
 }
 
 func TestOddLeaves(t *testing.T) {
-	tr, err := Build(testAssets, accounts(5))
+	for _, n := range []int{1, 3, 5, 7, 9, 33} {
+		tr, err := Build(testAssets, accounts(n), Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		leaves := tr.levels[0]
+		if len(leaves)&(len(leaves)-1) != 0 || len(leaves) < n {
+			t.Fatalf("n=%d: %d leaves, want power of two >= n", n, len(leaves))
+		}
+		pads := 0
+		for i, li := range tr.leaves {
+			if li.userID == "" {
+				pads++
+				for _, s := range leaves[i].sums {
+					if s != 0 {
+						t.Fatalf("padding leaf %d has non-zero sum", i)
+					}
+				}
+			}
+		}
+		if pads != len(leaves)-n {
+			t.Fatalf("n=%d: %d padding leaves, want %d", n, pads, len(leaves)-n)
+		}
+	}
+}
+
+func TestPadSize(t *testing.T) {
+	cases := map[int]int{1: 2, 2: 2, 3: 4, 4: 4, 5: 8, 1000: 1024, 1 << 20: 1 << 20}
+	for in, want := range cases {
+		if got := padSize(in); got != want {
+			t.Errorf("padSize(%d) = %d, want %d", in, got, want)
+		}
+	}
+}
+
+func TestDeterministicWithSeed(t *testing.T) {
+	seed := [32]byte{1, 2, 3}
+	a, err := Build(testAssets, accounts(11), Options{Seed: &seed})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, lvl := range tr.levels[:tr.Depth()] {
-		if len(lvl)%2 != 0 {
-			t.Fatalf("level %d has odd length %d", i, len(lvl))
+	b, _ := Build(testAssets, accounts(11), Options{Seed: &seed})
+	if a.Root().Hash != b.Root().Hash {
+		t.Fatal("same seed, different roots")
+	}
+	pa, _ := a.Proof("c")
+	pb, _ := b.Proof("c")
+	if pa.Nonce != pb.Nonce {
+		t.Fatal("same seed, different nonces")
+	}
+
+	other := [32]byte{9}
+	c, _ := Build(testAssets, accounts(11), Options{Seed: &other})
+	if a.Root().Hash == c.Root().Hash {
+		t.Fatal("different seeds, same root")
+	}
+	if a.Root().Totals[0] != c.Root().Totals[0] {
+		t.Fatal("totals depend on seed")
+	}
+}
+
+func TestShuffled(t *testing.T) {
+	seed := [32]byte{42}
+	tr, _ := Build(testAssets, accounts(16), Options{Seed: &seed})
+	inOrder := true
+	for i, li := range tr.leaves {
+		if li.userID != string(rune('a'+i)) {
+			inOrder = false
 		}
 	}
-	if tr.Depth() != 3 {
-		t.Fatalf("depth %d, want 3", tr.Depth())
+	if inOrder {
+		t.Fatal("leaves kept input order")
 	}
 }
 
@@ -50,7 +111,7 @@ func TestSumOverflow(t *testing.T) {
 		{ID: "whale", Balances: []uint64{math.MaxUint64, 0}},
 		{ID: "shrimp", Balances: []uint64{1, 0}},
 	}
-	if _, err := Build(testAssets, accs); !errors.Is(err, ErrOverflow) {
+	if _, err := Build(testAssets, accs, Options{}); !errors.Is(err, ErrOverflow) {
 		t.Fatalf("want ErrOverflow, got %v", err)
 	}
 }
@@ -62,11 +123,11 @@ func TestBuildRejects(t *testing.T) {
 		"bad length": {{ID: "a", Balances: []uint64{1}}},
 	}
 	for name, accs := range cases {
-		if _, err := Build(testAssets, accs); err == nil {
+		if _, err := Build(testAssets, accs, Options{}); err == nil {
 			t.Errorf("%s: expected error", name)
 		}
 	}
-	if _, err := Build(testAssets, nil); err == nil {
+	if _, err := Build(testAssets, nil, Options{}); err == nil {
 		t.Error("empty input accepted")
 	}
 }

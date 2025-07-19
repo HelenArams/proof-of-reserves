@@ -19,7 +19,7 @@ func cloneProof(p Proof) Proof {
 }
 
 func TestTamperedProofFails(t *testing.T) {
-	tr, err := Build(testAssets, accounts(7))
+	tr, err := Build(testAssets, accounts(7), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,8 +51,8 @@ func TestTamperedProofFails(t *testing.T) {
 }
 
 func TestWrongRootFails(t *testing.T) {
-	tr, _ := Build(testAssets, accounts(4))
-	other, _ := Build(testAssets, accounts(4)) // fresh nonces
+	tr, _ := Build(testAssets, accounts(4), Options{})
+	other, _ := Build(testAssets, accounts(4), Options{}) // fresh nonces
 	p, _ := tr.Proof("a")
 	if err := Verify(p, other.Root()); !errors.Is(err, ErrMismatch) {
 		t.Fatalf("got %v", err)
@@ -60,7 +60,7 @@ func TestWrongRootFails(t *testing.T) {
 }
 
 func TestVerifyOverflowingProof(t *testing.T) {
-	tr, _ := Build(testAssets, accounts(2))
+	tr, _ := Build(testAssets, accounts(2), Options{})
 	p, _ := tr.Proof("a")
 	p.Path[0].Sums[0] = math.MaxUint64
 	if err := Verify(p, tr.Root()); !errors.Is(err, ErrOverflow) {

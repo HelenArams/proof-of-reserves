@@ -1,9 +1,11 @@
 package sumtree
 
 import (
-	"crypto/rand"
+	crand "crypto/rand"
 	"errors"
 	"fmt"
+	"math/bits"
+	"math/rand/v2"
 )
 
 // Account is one customer's liabilities. Balances are in the smallest unit
@@ -33,19 +35,36 @@ type Tree struct {
 	index  map[string]int
 }
 
-// Build creates a tree over the given accounts.
-func Build(assets []string, accounts []Account) (*Tree, error) {
+// Options controls tree construction.
+type Options struct {
+	// Seed makes nonces, shuffling and padding reproducible. Leave nil in
+	// production: a known seed lets anyone brute-force user IDs out of the
+	// leaf commitments.
+	Seed *[32]byte
+}
+
+// Build creates a tree over the given accounts. Leaves are shuffled so the
+// position in the tree says nothing about the input order (e.g. signup date),
+// and the leaf count is padded to a power of two with zero-balance leaves so
+// the tree depth only leaks a rough upper bound of the user count.
+func Build(assets []string, accounts []Account, opts Options) (*Tree, error) {
 	if len(assets) == 0 {
 		return nil, errors.New("sumtree: no assets")
 	}
 	if len(accounts) == 0 {
 		return nil, errors.New("sumtree: no accounts")
 	}
-	t := &Tree{
-		assets: append([]string(nil), assets...),
-		index:  make(map[string]int, len(accounts)),
+	var seed [32]byte
+	if opts.Seed != nil {
+		seed = *opts.Seed
+	} else if _, err := crand.Read(seed[:]); err != nil {
+		return nil, err
 	}
-	leaves := make([]node, 0, len(accounts))
+	// ChaCha8 seeded from crypto/rand is a CSPRNG, so it's fine for nonces.
+	src := rand.NewChaCha8(seed)
+	rng := rand.New(src)
+
+	seen := make(map[string]struct{}, len(accounts))
 	for i, a := range accounts {
 		if a.ID == "" {
 			return nil, fmt.Errorf("sumtree: account %d has empty id", i)
@@ -53,18 +72,43 @@ func Build(assets []string, accounts []Account) (*Tree, error) {
 		if len(a.Balances) != len(assets) {
 			return nil, fmt.Errorf("sumtree: account %q has %d balances, want %d", a.ID, len(a.Balances), len(assets))
 		}
-		if _, dup := t.index[a.ID]; dup {
+		if _, dup := seen[a.ID]; dup {
 			return nil, fmt.Errorf("sumtree: duplicate account id %q", a.ID)
 		}
-		var li leafInfo
-		li.userID = a.ID
-		if _, err := rand.Read(li.nonce[:]); err != nil {
-			return nil, err
+		seen[a.ID] = struct{}{}
+	}
+
+	n := padSize(len(accounts))
+	order := make([]int, n) // order[pos] = account index, or -1 for padding
+	for i := range order {
+		if i < len(accounts) {
+			order[i] = i
+		} else {
+			order[i] = -1
 		}
-		sums := append([]uint64(nil), a.Balances...)
-		t.index[a.ID] = len(leaves)
-		t.leaves = append(t.leaves, li)
-		leaves = append(leaves, node{hash: leafHash(UserCommitment(a.ID, li.nonce), sums), sums: sums})
+	}
+	rng.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
+
+	t := &Tree{
+		assets: append([]string(nil), assets...),
+		leaves: make([]leafInfo, n),
+		index:  make(map[string]int, len(accounts)),
+	}
+	leaves := make([]node, n)
+	for pos, ai := range order {
+		li := &t.leaves[pos]
+		src.Read(li.nonce[:])
+		var sums []uint64
+		if ai < 0 {
+			sums = make([]uint64, len(assets))
+		} else {
+			li.userID = accounts[ai].ID
+			sums = append([]uint64(nil), accounts[ai].Balances...)
+			t.index[li.userID] = pos
+		}
+		// padding leaves get a random commitment too, so they look like
+		// ordinary zero-balance users from the outside
+		leaves[pos] = node{hash: leafHash(UserCommitment(li.userID, li.nonce), sums), sums: sums}
 	}
 	if err := t.build(leaves); err != nil {
 		return nil, err
@@ -72,14 +116,18 @@ func Build(assets []string, accounts []Account) (*Tree, error) {
 	return t, nil
 }
 
+// padSize returns the smallest power of two >= n, and at least 2 so a
+// single-user tree still has a sibling.
+func padSize(n int) int {
+	if n <= 2 {
+		return 2
+	}
+	return 1 << bits.Len(uint(n-1))
+}
+
 func (t *Tree) build(level []node) error {
 	t.levels = [][]node{level}
 	for len(level) > 1 {
-		if len(level)%2 == 1 {
-			// odd level: pair the last node with an empty zero-sum node
-			level = append(level, node{sums: make([]uint64, len(t.assets))})
-			t.levels[len(t.levels)-1] = level
-		}
 		next := make([]node, len(level)/2)
 		for i := range next {
 			l, r := level[2*i], level[2*i+1]
