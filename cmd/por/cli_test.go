@@ -51,3 +51,12 @@ func TestBuildIsReproducibleWithSeed(t *testing.T) {
 		t.Fatal("root.json differs between runs with the same seed")
 	}
 }
+
+func TestReservesExample(t *testing.T) {
+	out := buildExample(t)
+	// the example data is deliberately short on USDT
+	err := runReserves([]string{"--liabilities", filepath.Join(out, "root.json"), "--reserves", "../../examples/reserves.json"})
+	if err == nil || err.Error() != "1 asset(s) not fully covered" {
+		t.Fatalf("got %v", err)
+	}
+}

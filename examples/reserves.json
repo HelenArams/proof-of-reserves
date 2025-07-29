@@ -1,0 +1,10 @@
+{
+  "as_of": "2025-07-28T00:00:00Z",
+  "addresses": [
+    {"asset": "BTC", "network": "bitcoin-testnet", "address": "tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3q0sl5k7", "balance": "3000000000"},
+    {"asset": "BTC", "network": "bitcoin-testnet", "address": "tb1qqqqqp399et2xygdj5xreqhjjvcmzhxw4aywxecjdzew6hylgvsesrxh6hy", "balance": "2100000000"},
+    {"asset": "ETH", "network": "sepolia", "address": "0x1111111111111111111111111111111111111111", "balance": "25000000000"},
+    {"asset": "ETH", "network": "sepolia", "address": "0x2222222222222222222222222222222222222222", "balance": "15300000000"},
+    {"asset": "USDT", "network": "sepolia", "address": "0x2222222222222222222222222222222222222222", "balance": "7250000000"}
+  ]
+}

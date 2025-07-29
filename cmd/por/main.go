@@ -29,6 +29,8 @@ func main() {
 		err = runBuild(os.Args[2:])
 	case "verify":
 		err = runVerify(os.Args[2:])
+	case "reserves":
+		err = runReserves(os.Args[2:])
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
