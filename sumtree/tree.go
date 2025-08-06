@@ -95,15 +95,15 @@ func Build(assets []string, accounts []Account, opts Options) (*Tree, error) {
 		index:  make(map[string]int, len(accounts)),
 	}
 	leaves := make([]node, n)
+	k := len(assets)
+	flat := make([]uint64, n*k)
 	for pos, ai := range order {
 		li := &t.leaves[pos]
 		src.Read(li.nonce[:])
-		var sums []uint64
-		if ai < 0 {
-			sums = make([]uint64, len(assets))
-		} else {
+		sums := flat[pos*k : (pos+1)*k : (pos+1)*k]
+		if ai >= 0 {
 			li.userID = accounts[ai].ID
-			sums = append([]uint64(nil), accounts[ai].Balances...)
+			copy(sums, accounts[ai].Balances)
 			t.index[li.userID] = pos
 		}
 		// padding leaves get a random commitment too, so they look like
@@ -129,10 +129,13 @@ func (t *Tree) build(level []node) error {
 	t.levels = [][]node{level}
 	for len(level) > 1 {
 		next := make([]node, len(level)/2)
+		// one backing array per level instead of a small slice per node
+		k := len(t.assets)
+		flat := make([]uint64, len(next)*k)
 		for i := range next {
 			l, r := level[2*i], level[2*i+1]
-			sums, err := addSums(l.sums, r.sums)
-			if err != nil {
+			sums := flat[i*k : (i+1)*k : (i+1)*k]
+			if err := addSumsInto(sums, l.sums, r.sums); err != nil {
 				return err
 			}
 			next[i] = node{hash: nodeHash(l.hash, r.hash, l.sums, r.sums), sums: sums}

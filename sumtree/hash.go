@@ -58,37 +58,35 @@ func UserCommitment(userID string, nonce [NonceSize]byte) Hash {
 	return out
 }
 
+// hashBufSize covers a node with up to 6 assets without touching the heap.
+const hashBufSize = 1 + 2*sha256.Size + 2*6*8
+
 func leafHash(commit Hash, balances []uint64) Hash {
-	h := sha256.New()
-	h.Write([]byte{prefixLeaf})
-	h.Write(commit[:])
-	writeSums(h, balances)
-	var out Hash
-	h.Sum(out[:0])
-	return out
+	var arr [hashBufSize]byte
+	b := append(arr[:0], prefixLeaf)
+	b = append(b, commit[:]...)
+	b = appendSums(b, balances)
+	return sha256.Sum256(b)
 }
 
 // nodeHash includes the children's sums separately rather than only their
 // total. Hashing just the total is the classic bug in the original sum tree
 // proposal: it lets a malicious prover shift value between siblings.
 func nodeHash(left, right Hash, leftSums, rightSums []uint64) Hash {
-	h := sha256.New()
-	h.Write([]byte{prefixNode})
-	h.Write(left[:])
-	h.Write(right[:])
-	writeSums(h, leftSums)
-	writeSums(h, rightSums)
-	var out Hash
-	h.Sum(out[:0])
-	return out
+	var arr [hashBufSize]byte
+	b := append(arr[:0], prefixNode)
+	b = append(b, left[:]...)
+	b = append(b, right[:]...)
+	b = appendSums(b, leftSums)
+	b = appendSums(b, rightSums)
+	return sha256.Sum256(b)
 }
 
-func writeSums(h interface{ Write([]byte) (int, error) }, sums []uint64) {
-	var b [8]byte
+func appendSums(b []byte, sums []uint64) []byte {
 	for _, s := range sums {
-		binary.BigEndian.PutUint64(b[:], s)
-		h.Write(b[:])
+		b = binary.BigEndian.AppendUint64(b, s)
 	}
+	return b
 }
 
 // ErrOverflow is returned when a sum doesn't fit in uint64.
@@ -96,16 +94,23 @@ var ErrOverflow = errors.New("sumtree: balance sum overflows uint64")
 
 // addSums returns a+b element-wise, failing on overflow.
 func addSums(a, b []uint64) ([]uint64, error) {
-	if len(a) != len(b) {
-		return nil, fmt.Errorf("sumtree: asset count mismatch (%d vs %d)", len(a), len(b))
-	}
 	out := make([]uint64, len(a))
+	if err := addSumsInto(out, a, b); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func addSumsInto(dst, a, b []uint64) error {
+	if len(a) != len(b) {
+		return fmt.Errorf("sumtree: asset count mismatch (%d vs %d)", len(a), len(b))
+	}
 	for i := range a {
 		s := a[i] + b[i]
 		if s < a[i] {
-			return nil, ErrOverflow
+			return ErrOverflow
 		}
-		out[i] = s
+		dst[i] = s
 	}
-	return out, nil
+	return nil
 }
