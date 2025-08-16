@@ -65,8 +65,8 @@ func Verify(p Proof, root Root) error {
 	if !slices.Equal(p.Assets, root.Assets) {
 		return fmt.Errorf("sumtree: asset list differs from root (%v vs %v)", p.Assets, root.Assets)
 	}
-	if len(p.Balances) != len(root.Assets) {
-		return fmt.Errorf("sumtree: proof has %d balances for %d assets", len(p.Balances), len(root.Assets))
+	if len(p.Balances) != len(root.Assets) || len(root.Totals) != len(root.Assets) {
+		return fmt.Errorf("sumtree: %d balances / %d totals for %d assets", len(p.Balances), len(root.Totals), len(root.Assets))
 	}
 	nb, err := hex.DecodeString(p.Nonce)
 	if err != nil || len(nb) != NonceSize {
@@ -97,6 +97,15 @@ func Verify(p Proof, root Root) error {
 	}
 	if hash != root.Hash {
 		return ErrMismatch
+	}
+	// The hash only commits to the sums of the root's two children; the
+	// totals field in root.json is a separate claim and has to match too,
+	// otherwise someone can publish a correct hash next to made-up totals.
+	if !slices.Equal(sums, root.Totals) {
+		return fmt.Errorf("%w: totals %v, path sums to %v", ErrMismatch, root.Totals, sums)
+	}
+	if root.LeafCount > 0 && 1<<len(p.Path) != root.LeafCount {
+		return fmt.Errorf("sumtree: path length %d does not match %d leaves", len(p.Path), root.LeafCount)
 	}
 	return nil
 }

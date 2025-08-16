@@ -74,3 +74,26 @@ func flip(s string) string {
 	}
 	return "left"
 }
+
+func TestTamperedRootTotalsFail(t *testing.T) {
+	tr, _ := Build(testAssets, accounts(6), Options{})
+	p, _ := tr.Proof("b")
+
+	root := tr.Root()
+	root.Totals[0] += 1_000_000 // claim more liabilities than the tree holds
+	if err := Verify(p, root); !errors.Is(err, ErrMismatch) {
+		t.Fatalf("inflated totals: got %v", err)
+	}
+
+	root = tr.Root()
+	root.Totals[1]--
+	if err := Verify(p, root); !errors.Is(err, ErrMismatch) {
+		t.Fatalf("deflated totals: got %v", err)
+	}
+
+	root = tr.Root()
+	root.LeafCount *= 2
+	if err := Verify(p, root); err == nil {
+		t.Fatal("wrong leaf count accepted")
+	}
+}
