@@ -31,9 +31,7 @@ func runVerify(args []string) error {
 	}
 	fmt.Printf("OK: %s is included in root %s\n", p.UserID, root.Hash)
 	for i, a := range p.Assets {
-		fmt.Printf("  %-5s %s\n", a, fmtAmount(p.Balances[i]))
+		fmt.Printf("  %-5s %d\n", a, p.Balances[i])
 	}
 	return nil
 }
-
-func fmtAmount(v uint64) string { return fmt.Sprintf("%d", v) }
