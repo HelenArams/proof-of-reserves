@@ -37,7 +37,7 @@ Design choices, and why:
 
 `uint64` is a real constraint for ETH: in wei it overflows at about 18.4 ETH, which is why the example uses gwei. I went with `uint64` over `big.Int` because the tree hashes fixed-width values and the builder stays allocation-light. Reserves are summed with `big.Int` since they're not part of the tree.
 
-Build performance (`make bench`, 3 assets, laptop): 1M users builds in about 0.65 s and ~325 MB, with a handful of allocations total. Generating and checking one proof takes a few microseconds.
+Build performance (`make bench`, 3 assets, laptop): 1M users builds in under a second and ~325 MB, with a handful of allocations total. Generating and checking one proof takes a few microseconds.
 
 ## Quickstart
 
@@ -51,6 +51,49 @@ make build
 ```
 
 `--seed <hex>` on `build` makes the output reproducible, which is handy for tests and demos. Don't use it for anything you publish: if the seed is known, so are the nonces, and user IDs can be brute-forced out of the leaves.
+
+### Example output
+
+```
+$ ./bin/por build --in examples/balances.csv --out tree/
+users:     10 (16 leaves, depth 4)
+root:      8de8c4cf4de5b48900993c637e141372d9fa65029784134383b5ae8d71f33734
+total BTC   4810100000
+total ETH   39500000000
+total USDT  7473500000
+wrote tree/root.json and 10 proofs to tree/proofs
+
+$ ./bin/por verify --proof tree/proofs/alice.json --root tree/root.json
+OK: alice is included in root 8de8c4cf4de5b48900993c637e141372d9fa65029784134383b5ae8d71f33734
+  BTC   150000000
+  ETH   2500000000
+  USDT  120000000
+
+# bump alice's BTC balance by one satoshi in her proof file
+$ ./bin/por verify --proof tree/proofs/alice.json --root tree/root.json
+por: proof for "alice" is INVALID: sumtree: proof does not match root
+
+$ ./bin/por reserves --liabilities tree/root.json --reserves examples/reserves.json
+root 8de8c4cf4de5b48900993c637e141372d9fa65029784134383b5ae8d71f33734, reserves as of 2025-07-28T00:00:00Z
+  asset  liabilities     reserves  coverage
+    BTC   4810100000   5100000000   106.03%     ok
+    ETH  39500000000  40300000000   102.03%     ok
+   USDT   7473500000   7250000000    97.01%  SHORT
+por: 1 asset(s) not fully covered
+```
+
+The example reserves are deliberately short on USDT; `por reserves` exits non-zero when any asset is under 100%.
+
+`root.json` is small:
+
+```json
+{
+  "root_hash": "8de8c4cf4de5b48900993c637e141372d9fa65029784134383b5ae8d71f33734",
+  "assets": ["BTC", "ETH", "USDT"],
+  "totals": ["4810100000", "39500000000", "7473500000"],
+  "leaf_count": 16
+}
+```
 
 `examples/reserves.json` is a static snapshot with testnet-style addresses and made-up numbers. There are no chain calls in here; see below.
 
